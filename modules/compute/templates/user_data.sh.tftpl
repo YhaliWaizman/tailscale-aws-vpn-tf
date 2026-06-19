@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+
+# Persist IP forwarding for exit-node packet forwarding
+cat > /etc/sysctl.d/99-tailscale.conf <<'EOF'
+net.ipv4.ip_forward = 1
+net.ipv6.conf.all.forwarding = 1
+EOF
+sysctl --system
+
+# Ensure AWS CLI is available (AL2023 ships it; install if somehow absent)
+command -v aws || dnf install -y awscli
+
+# Install Tailscale
+curl -fsSL https://pkgs.tailscale.com/stable/amazon-linux/2/tailscale.repo \
+  -o /etc/yum.repos.d/tailscale.repo
+dnf install -y tailscale
+systemctl enable --now tailscaled
+
+# Fetch auth key from Secrets Manager — never echoed or logged
+AUTH_KEY=$(aws secretsmanager get-secret-value \
+  --region ${region} \
+  --secret-id ${secret_name} \
+  --query SecretString \
+  --output text)
+
+# Bring up Tailscale
+%{ if enable_exit_node ~}
+tailscale up --authkey="$AUTH_KEY" --hostname="${hostname}" --advertise-exit-node --ssh=false
+%{ else ~}
+tailscale up --authkey="$AUTH_KEY" --hostname="${hostname}" --ssh=false
+%{ endif ~}
+
+unset AUTH_KEY
