@@ -26,6 +26,7 @@ The deployment consists of:
 | `backend.tf` | Local backend by default; commented S3 example for remote state. |
 | `providers.tf` | AWS provider configuration. |
 | `versions.tf` | Required Terraform version (>= 1.5) and provider versions. |
+| `scripts/tf.sh` | Wrapper that exports AWS CLI credentials and runs Terraform in the project directory. |
 | `modules/vpc` | VPC, subnets, Internet Gateway, and route tables. |
 | `modules/iam` | IAM role and instance profile; read-only Secrets Manager access. |
 | `modules/security` | Security groups (zero-inbound exit node SG). |
@@ -92,9 +93,21 @@ name_prefix       = "tailscale"
 ### 2. Initialize and Deploy
 
 ```bash
-terraform init
-terraform plan
-terraform apply
+./scripts/tf.sh init
+./scripts/tf.sh plan
+./scripts/tf.sh apply
+```
+
+This wrapper ensures Terraform runs with the correct context each time:
+- Exports AWS credentials from the AWS CLI credential chain (`aws configure export-credentials`).
+- Disables EC2 IMDS fallback (`AWS_EC2_METADATA_DISABLED=true`) to avoid local credential errors/timeouts.
+- Forces Terraform to run from this repository root (`-chdir`).
+
+For plan/apply parity, use a saved plan file:
+
+```bash
+./scripts/tf.sh plan -out=tfplan
+./scripts/tf.sh apply tfplan
 ```
 
 After `apply` completes, note the outputs:
